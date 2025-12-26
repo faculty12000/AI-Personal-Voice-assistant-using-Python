@@ -10,18 +10,45 @@ from ecapture import ecapture as ec
 import wolframalpha
 import json
 import requests
+import sys
 
 
 print('Loading your AI personal assistant - G One')
 
-engine=pyttsx3.init('sapi5')
-voices=engine.getProperty('voices')
-engine.setProperty('voice','voices[0].id')
+try:
+    engine=pyttsx3.init()
+    voices=engine.getProperty('voices')
+    # On Linux with espeak, sometimes setting the voice explicitly to voices[0].id (which might be default)
+    # causes issues or requires a specific format.
+    # We'll try to set it, but wrap it in try-except or just rely on default if it fails.
+    try:
+        if len(voices) > 0:
+            engine.setProperty('voice', voices[0].id)
+    except Exception as e:
+        print(f"Error setting voice: {e}")
+except Exception as e:
+    print(f"Failed to initialize pyttsx3: {e}")
+    # Create a dummy engine object that does nothing or fallback
+    class DummyEngine:
+        def say(self, text):
+            print(f"G-One says: {text}")
+        def runAndWait(self):
+            pass
+        def getProperty(self, name):
+            return []
+        def setProperty(self, name, value):
+            pass
+    engine = DummyEngine()
 
 
 def speak(text):
-    engine.say(text)
-    engine.runAndWait()
+    try:
+        engine.say(text)
+        engine.runAndWait()
+    except Exception as e:
+        print(f"Speech error: {e}")
+        # Fallback to printing if speech fails
+        print(f"G-One says: {text}")
 
 def wishMe():
     hour=datetime.datetime.now().hour
@@ -37,18 +64,27 @@ def wishMe():
 
 def takeCommand():
     r=sr.Recognizer()
-    with sr.Microphone() as source:
-        print("Listening...")
-        audio=r.listen(source)
+    try:
+        with sr.Microphone() as source:
+            print("Listening...")
+            audio=r.listen(source)
 
-        try:
-            statement=r.recognize_google(audio,language='en-in')
-            print(f"user said:{statement}\n")
+            try:
+                statement=r.recognize_google(audio,language='en-in')
+                print(f"user said:{statement}\n")
 
-        except Exception as e:
-            speak("Pardon me, please say that again")
-            return "None"
-        return statement
+            except Exception as e:
+                speak("Pardon me, please say that again")
+                return "None"
+            return statement
+    except AttributeError:
+        # PyAudio not installed
+        print("PyAudio is not installed. Microphone access is not available.")
+        print("Please type your command:")
+        return input("> ")
+    except Exception as e:
+        print(f"Microphone error: {e}")
+        return "None"
 
 speak("Loading your AI personal assistant G-One")
 wishMe()
@@ -60,7 +96,7 @@ if __name__=='__main__':
     while True:
         speak("Tell me how can I help you now?")
         statement = takeCommand().lower()
-        if statement==0:
+        if statement == "none" or statement == 0:
             continue
 
         if "good bye" in statement or "ok bye" in statement or "stop" in statement:
@@ -169,7 +205,11 @@ if __name__=='__main__':
 
         elif "log off" in statement or "sign out" in statement:
             speak("Ok , your pc will log off in 10 sec make sure you exit from all applications")
-            subprocess.call(["shutdown", "/l"])
+            if os.name == 'nt':
+                subprocess.call(["shutdown", "/l"])
+            else:
+                speak("Shutdown not supported on this operating system")
+                print("Shutdown not supported on this operating system")
 
 time.sleep(3)
 
